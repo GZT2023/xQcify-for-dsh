@@ -12,8 +12,12 @@ const RELEASE_ROUTE = '/plugins/xqcfify/release'
 // --- Config validation ---
 const validate = mod.Config['~standard'].validate
 const cfgDefault = validate({})
-if (cfgDefault.value.maxLength !== 6000 || cfgDefault.value.autoRewrite !== true) {
+if (cfgDefault.value.maxLength !== 6000 || cfgDefault.value.autoRewrite !== false) {
   throw new Error(`bad defaults: ${JSON.stringify(cfgDefault)}`)
+}
+const cfgOn = validate({ autoRewrite: true })
+if (cfgOn.value.autoRewrite !== true || cfgOn.value.maxLength !== 6000) {
+  throw new Error(`bad autoRewrite:true resolution: ${JSON.stringify(cfgOn)}`)
 }
 const cfgOff = validate({ autoRewrite: false })
 if (cfgOff.value.autoRewrite !== false || cfgOff.value.maxLength !== 6000) {
@@ -23,7 +27,7 @@ for (const bad of [{ maxLength: 5 }, { maxLength: 999999 }, { maxLength: 'x' }, 
   const out = validate(bad)
   if (!out.issues) throw new Error(`expected issues for ${JSON.stringify(bad)}`)
 }
-console.log('PASS config: defaults (maxLength=6000, autoRewrite=true) + 5 invalid shapes rejected')
+console.log('PASS config: defaults (maxLength=6000, autoRewrite=false opt-in) + 5 invalid shapes rejected')
 
 // --- Fake ctx ---
 const effects = []
@@ -64,7 +68,7 @@ function makeCtx() {
 }
 
 const ctx = makeCtx()
-mod.apply(ctx, cfgDefault.value)
+mod.apply(ctx, cfgOn.value)
 
 const tool = registered.find((r) => r.name === 'xqcfify')
 if (!tool) throw new Error('xqcfify tool was not registered')
@@ -75,7 +79,7 @@ console.log('PASS wiring: tool + pre-step handler + release route registered')
 // --- HMR re-apply tolerance: duplicate route must not crash ---
 {
   const ctx2 = makeCtx()
-  mod.apply(ctx2, cfgDefault.value) // routes[RELEASE_ROUTE] already exists → duplicate throws internally
+  mod.apply(ctx2, cfgOn.value) // routes[RELEASE_ROUTE] already exists → duplicate throws internally
   if (!routes[RELEASE_ROUTE]) throw new Error('route lost after re-apply')
   if (!listeners['agent/pre-step']) throw new Error('pre-step lost after re-apply')
   console.log('PASS re-apply: duplicate route tolerated, handlers intact')
@@ -201,8 +205,20 @@ function callRoute(method, body, headers = {}) {
   if (offResult.messages[0] !== msg) throw new Error('autoRewrite:false must not rewrite')
   // The fake ctx shares one listener registry, so the last apply wins:
   // restore the enabled handler for the tests below.
-  mod.apply(makeCtx(), cfgDefault.value)
+  mod.apply(makeCtx(), cfgOn.value)
   console.log('PASS pre-step guards: non-enter decision + autoRewrite:false untouched')
+}
+
+// --- default config: pre-step dormant, messages send exactly as typed ---
+{
+  const ctxD = makeCtx()
+  mod.apply(ctxD, cfgDefault.value) // no config → autoRewrite defaults to false
+  const msg = mkMsg('默认配置下这句话原样发送，谁也别改它')
+  const r = await listeners['agent/pre-step']({ agent: { id: 't' }, signal: null }, async () => ({ kind: 'enter', messages: [msg] }))
+  if (r.messages[0] !== msg) throw new Error('default (autoRewrite opt-in) must send as typed')
+  // restore the enabled handler for the release-consumption tests below
+  mod.apply(makeCtx(), cfgOn.value)
+  console.log('PASS default dormant: no auto-rewrite unless autoRewrite:true is set')
 }
 
 // --- release route: trust guard, methods, liveness ---

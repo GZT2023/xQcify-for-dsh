@@ -30,7 +30,7 @@ const RELEASE_ROUTE = '/plugins/xqcfify/release';
 const DICTS = {
   zh: {
     'button.label': 'xQcify',
-    'button.tooltip': '点击改写输入框草稿，再点一次从原稿换一版；发不发由你决定。发送时也会自动改写（配置 autoRewrite 可关）',
+    'button.tooltip': '点击改写输入框草稿，再点一次从原稿换一版；发不发由你决定。消息默认原样发送（在配置里开启 autoRewrite 后，发送时才会自动改写）',
     'hint.done': '✓ 改好了',
     'hint.empty': '先输入需求',
     'hint.plain': '要纯文本',
@@ -39,7 +39,7 @@ const DICTS = {
   },
   en: {
     'button.label': 'xQcify',
-    'button.tooltip': 'Rewrite the composer draft; click again for another version from the original. Sending is up to you. Sent messages are auto-rewritten too (config: autoRewrite)',
+    'button.tooltip': 'Rewrite the composer draft; click again for another version from the original. Sending is up to you. Messages send as typed by default (enable autoRewrite in config to rewrite on send)',
     'hint.done': '✓ Rewritten',
     'hint.empty': 'Type first',
     'hint.plain': 'Plain text',

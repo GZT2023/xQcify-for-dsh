@@ -5,11 +5,13 @@
  * One local engine, two native faces:
  * 1. The `xqcfify` agent tool — the agent calls it and the user decides what
  *    to send.
- * 2. `agent/pre-step` auto-rewrite — when `autoRewrite` is on, every user-typed
- *    message is rewritten locally before the turn starts (no model call, no
- *    network). The composer button registers its output on the release route so
- *    pre-step sends it as it stands instead of rewriting twice. The pre-step
- *    interception pattern is borrowed from dsh-prompt-hardener (MIT, ffyfox).
+ * 2. `agent/pre-step` auto-rewrite — OPT-IN. Off by default: messages send
+ *    exactly as typed unless `autoRewrite: true` is set in config. When enabled,
+ *    every user-typed message is rewritten locally before the turn starts (no
+ *    model call, no network). The composer button registers its output on the
+ *    release route so pre-step sends it as it stands instead of rewriting twice.
+ *    The pre-step interception pattern is borrowed from dsh-prompt-hardener
+ *    (MIT, ffyfox).
  */
 import { rewrite } from './engine.js'
 
@@ -31,7 +33,8 @@ export const Config = {
     validate(value) {
       const resolved = { ...(value ?? {}) }
       if (resolved.maxLength === undefined) resolved.maxLength = 6000
-      if (resolved.autoRewrite === undefined) resolved.autoRewrite = true
+      // Opt-in: messages send exactly as typed unless autoRewrite is enabled.
+      if (resolved.autoRewrite === undefined) resolved.autoRewrite = false
       if (!Number.isInteger(resolved.maxLength) || resolved.maxLength < 100 || resolved.maxLength > 20000) {
         return { issues: [{ message: 'maxLength must be an integer between 100 and 20000' }] }
       }
@@ -246,7 +249,8 @@ const releaseHandler = async (req, res) => {
 
 export function apply(ctx, config) {
   const maxLength = Number.isInteger(config?.maxLength) ? config.maxLength : 6000
-  const autoRewrite = typeof config?.autoRewrite === 'boolean' ? config.autoRewrite : true
+  // Opt-in: dormant unless the user explicitly enables autoRewrite.
+  const autoRewrite = typeof config?.autoRewrite === 'boolean' ? config.autoRewrite : false
 
   ctx.effect(() => ctx.tools.register({
     name: 'xqcfify',

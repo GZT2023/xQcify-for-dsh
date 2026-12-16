@@ -1,9 +1,5 @@
 # xQcify for DSH
 
-使用本地部署的Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS生成，Strata推理框架+DSH agent。
-
-Generated using the locally deployed Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS, Strata inference framework DSH agent.
-
 Native DeepSeek Harness plugin ported from [xQcify-for-Codex](https://github.com/wishlessable/xQcify-for-Codex)
 (MIT, © 2026 wishlessable and contributors).
 
@@ -52,13 +48,13 @@ outputs are remembered to avoid immediate repetition.
 - Name: `xqcfify`
 - Parameter: `text` (string, required) — plain prose, ≤ `maxLength` UTF-16 units.
 - Config: `maxLength` (integer, 100–20000, default 6000 — the upstream guidance
-  limit) and `autoRewrite` (boolean, default `true` — intercept `agent/pre-step`
-  and rewrite user messages on send). Both are set in `cordis.patch.yml` under
-  the plugin row's `config`. The schema is hand-written standard-schema (not
-  `@deepseek-ai/schemastery`), because the bundle is linked from this workspace
-  and bare specifiers resolve from the real path, where harness packages are
-  not installed. Note: cordis treats any truthy `issues` as a failure, so a
-  valid result must omit `issues` entirely.
+  limit) and `autoRewrite` (boolean, default `false` — **opt-in**; when `true`,
+  intercept `agent/pre-step` and rewrite user messages on send). Both are set in
+  `cordis.patch.yml` under the plugin row's `config`. The schema is
+  hand-written standard-schema (not `@deepseek-ai/schemastery`), because the
+  bundle is linked from this workspace and bare specifiers resolve from the real
+  path, where harness packages are not installed. Note: cordis treats any
+  truthy `issues` as a failure, so a valid result must omit `issues` entirely.
 
 ## Composer pill (Web UI)
 
@@ -94,26 +90,28 @@ throws "locale namespace already has locale", which once killed the whole
 apply). The apply also guards HMR re-entry via `window.__XQCFIFY_DISPOSE__`:
 the previous instance is torn down before a new one registers.
 
-## Auto-rewrite on send
+## Auto-rewrite on send (opt-in)
 
-With `autoRewrite: true` (default) the host intercepts `agent/pre-step`
-waterfalls: every user-typed message (`role === 'user'`, `source.kind ===
-'user'`) whose text is plain prose — no code fence, no attachment placeholder,
-within `maxLength` — is rewritten in place before the model sees it, using the
-same local rule engine. Assistant/subagent messages and non-`enter` decisions
-pass through untouched; any engine error passes the message through unchanged.
-Texts that the composer pill already rewrote (released via the route above,
-whitespace-normalized match, 10-minute TTL, 8-entry cap) are consumed once and
-skipped, so a button output is never double-rewritten.
+**Off by default.** Messages send exactly as you typed them; the ⚡ pill is the
+only thing that rewrites, and only when you click it. To turn on hardener-style
+auto-rewrite, set `autoRewrite: true` in the plugin row's `config`.
+
+When enabled, the host intercepts `agent/pre-step` waterfalls: every user-typed
+message (`role === 'user'`, `source.kind === 'user'`) whose text is plain prose —
+no code fence, no attachment placeholder, within `maxLength` — is rewritten in
+place before the model sees it, using the same local rule engine.
+Assistant/subagent messages and non-`enter` decisions pass through untouched;
+any engine error passes the message through unchanged. Texts that the composer
+pill already rewrote (released via the route below, whitespace-normalized match,
+10-minute TTL, 8-entry cap) are consumed once and skipped, so a button output is
+never double-rewritten.
 
 The release route is registered through `ctx.inject(['webServer'])` at
 `/plugins/xqcfify/release`: `GET` is a liveness probe, `PUT`/`POST` with a
 JSON `{text}` body records a release. Writes are guarded against cross-site
 requests (`sec-fetch-site`) and foreign origins; a duplicate registration on
-HMR re-entry is tolerated idempotently.
-
-Set `autoRewrite: false` in the plugin row's `config` to keep only the manual
-button and tool.
+HMR re-entry is tolerated idempotently. (With `autoRewrite` off, the pill still
+records releases but nothing consumes them — they simply expire; harmless.)
 
 ## Privacy & where your text lives
 
