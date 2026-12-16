@@ -1,6 +1,7 @@
 # xQcify for DSH
 
 使用本地部署的Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS生成，Strata推理框架+DSH agent。
+
 Generated using the locally deployed Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS, Strata inference framework DSH agent.
 
 Native DeepSeek Harness plugin ported from [xQcify-for-Codex](https://github.com/wishlessable/xQcify-for-Codex)
