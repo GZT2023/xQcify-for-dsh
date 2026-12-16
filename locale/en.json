@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "xQcify prompt rewrite",
+    "description": "Rewrites a plain requirement into a long xQc-style stream-of-consciousness monologue with a local rule engine. Fully offline; the original text is preserved verbatim."
+  }
+}

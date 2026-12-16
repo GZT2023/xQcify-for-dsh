@@ -2,6 +2,11 @@ MIT License
 
 Copyright (c) 2026 wishlessable and contributors
 
+This DSH plugin is a port of xQcify-for-Codex
+(https://github.com/wishlessable/xQcify-for-Codex); the rewrite engine, scene
+corpus, and voice fragments derive from that project's MIT-licensed sources
+(FullRewrite.cs, Scenes.cs, VoiceData.cs).
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

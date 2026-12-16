@@ -1,0 +1,4 @@
+- insert:
+    - id: xqcfify
+      name: '@local/xqcfify'
+      config: {}

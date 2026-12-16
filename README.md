@@ -1,86 +1,144 @@
-<div align="center">
+# xQcify for DSH
 
-# ⚡ xQcify for Codex
+Native DeepSeek Harness plugin ported from [xQcify-for-Codex](https://github.com/wishlessable/xQcify-for-Codex)
+(MIT, © 2026 wishlessable and contributors).
 
-**把一句普通需求，扩写成 xQc 在直播间指挥 AI 干活的长篇口述。**
+The original is a Windows desktop overlay for Codex: a floating ⚡ button plus a
+Ctrl+Shift+X hotkey that expands a plain requirement into a long, rambling
+xQc-style stream-of-consciousness monologue, entirely offline. This port keeps
+the whole local rule engine and exposes it the native DSH way three times: as
+an agent tool, as a ⚡ xQcify pill in the composer's left control row, and as
+an automatic rewrite applied to every plain-text message you send (the
+`agent/pre-step` interception, architecture borrowed from
+[dsh-prompt-hardener](https://github.com/ffyfox/dsh-prompt-hardener), MIT).
+No overlay, no UI Automation, no network, no model calls.
 
-点一下改写，再点一下换一版。全程本地运行，发不发送由你决定。
+## What it does
 
-[![下载 Windows x64](https://img.shields.io/badge/Download-Windows_x64-ffda45?style=for-the-badge&labelColor=20212a)](https://github.com/wishlessable/xQcify-for-Codex/releases/latest/download/xQcify-Windows-x64.zip)
-[![版本](https://img.shields.io/github/v/release/wishlessable/xQcify-for-Codex?style=for-the-badge&color=53576a&labelColor=20212a)](https://github.com/wishlessable/xQcify-for-Codex/releases/latest)
-[![MIT](https://img.shields.io/badge/License-MIT-53576a?style=for-the-badge&labelColor=20212a)](LICENSE)
+Call the `xqcfify` tool with plain text, get back the expanded monologue:
 
-</div>
+> 输入：帮我优化首页加载速度
+> 输出（示意）：Okay，咱就说「首页加载速度」这块啊，帮我优化首页加载速度。我点一下，
+> 等，等，等，开始怀疑刚才是不是没点上。…… Lock in.
 
-![Codex 实机演示：输入优化首页速度和按钮动画的需求，点击 xQcify 扩写，再次点击从原稿生成另一版](assets/demo.gif)
+The rewrite preserves the original text verbatim (it is woven into the output,
+not replaced), and protects quoted literals, file paths, URLs, numbers, and
+restriction clauses (「不要改动现有接口」 and friends get their own callback).
+Repeated calls with the same input produce different variants; the last six
+outputs are remembered to avoid immediate repetition.
 
-<div align="center">
+## Port notes
 
-[下载 Windows 版](https://github.com/wishlessable/xQcify-for-Codex/releases/latest/download/xQcify-Windows-x64.zip)　·　[查看发行说明](https://github.com/wishlessable/xQcify-for-Codex/releases/latest)　·　[反馈问题](https://github.com/wishlessable/xQcify-for-Codex/issues)
+- `engine.js` is a function-by-function port of `FullRewrite.cs`
+  (`Pick`/`Cuts`/`Label`/`Analyze`/`English`/`Situation`/`Reaction`/`Render`/`Run`).
+- `scenes-data.js` (23 scene templates), `voice-data.js`, and `literals.js`
+  hold the corpus strings, extracted byte-identically from the upstream C#
+  sources by `extract.mjs` (keyed by `sourceLine:literalIndex`), so no corpus
+  text was hand-transcribed.
+- `test-engine.mjs` ports the upstream `Tests.cs` assertions: input kept as a
+  subsequence, parentheses untouched, no control characters, protected spans
+  intact, output length, ≥10 distinct variants per input, and the special
+  duration / API-guard / voice-input / change-value cases. All pass.
+- The composer button ports `App.cs`'s `Rewrite()` decision logic (see below);
+  not ported (desktop-only concerns): hotkeys, `Follow.cs` (window following),
+  tray, Unicode keyboard write-back (DSH writes the draft through `setDraft`).
 
-</div>
+## Tool
 
-## 一句话进去，一场直播出来
+- Name: `xqcfify`
+- Parameter: `text` (string, required) — plain prose, ≤ `maxLength` UTF-16 units.
+- Config: `maxLength` (integer, 100–20000, default 6000 — the upstream guidance
+  limit) and `autoRewrite` (boolean, default `true` — intercept `agent/pre-step`
+  and rewrite user messages on send). Both are set in `cordis.patch.yml` under
+  the plugin row's `config`. The schema is hand-written standard-schema (not
+  `@deepseek-ai/schemastery`), because the bundle is linked from this workspace
+  and bare specifiers resolve from the real path, where harness packages are
+  not installed. Note: cordis treats any truthy `issues` as a failure, so a
+  valid result must omit `issues` entirely.
 
-写下「帮我优化首页加载速度」，它可能这样吐槽：
+## Composer pill (Web UI)
 
-> 我点一下，等，等，等，开始怀疑刚才是不是没点上。好，我再点一下，两个一起出来了。兄弟，这个时间差能把人整疯。
+The client half (`client.js`, generated) injects a ⚡ xQcify pill into the
+`conversation.input.left` slot (the compact control row at the left of the
+composer tool row, order 30) — the same widget position dsh-prompt-hardener
+uses. It mirrors the upstream overlay button:
 
-写到「不要改动现有接口」，它还会把限制拎出来再强调一遍：
+- Click: reads the draft via `useInput`, then autonomously decides —
+  busy phase → wait hint; empty draft → 「先输入需求」; code block /
+  attachment placeholder / over `maxLength` chars → 「请用纯文本」; otherwise
+  rewrite with the inlined engine and replace the draft via
+  `inputActions.setDraft`. That row is narrow, so the 3-second status hint
+  temporarily replaces the pill label (「✓ 改好了」 and friends) instead of
+  sitting beside it.
+- Click again while the draft still equals the last output: regenerates from
+  the stored original (「再点换一版」), like upstream's `previous`/`original`.
+- **Never sends**: whether to submit stays with the user, exactly as asked.
+- After a successful rewrite the pill fire-and-forgets the new draft text to
+  the host's release route (`PUT /plugins/xqcfify/release`), so the
+  auto-rewrite interceptor below lets that exact text through instead of
+  rewriting it a second time on send.
 
-> 重点是「不要改动现有接口」。里头厨师怎么颠锅我不管，外面点菜的人可还拿着原来那份菜单啊。
+The engine is inlined into `client.js` by `build-client.mjs` (the static client
+module may only `require('react')`, and `harness.handle`/`host.call` belong to
+the dynamic-plugin model, not to regular bundles). Edit the engine sources
+(`client-body.js`), then re-run `node build-client.mjs`; never hand-edit
+`client.js`. `test-client.mjs` exercises the button's decision paths against a
+mocked module environment. UI copy goes through the Client locale service
+(zh + en dictionaries registered under `@local/xqcfify` inside a tracked
+`ctx.effect` — an untracked `register` leaks on teardown and a re-import then
+throws "locale namespace already has locale", which once killed the whole
+apply). The apply also guards HMR re-entry via `window.__XQCFIFY_DISPOSE__`:
+the previous instance is torn down before a new one registers.
 
-本地引擎从原稿中识别动作、对象、数字和限制，结合 **23 组中文场景** 生成不同的口语表达。无需模型、API Key 或联网。支持基础英文改写。
+## Auto-rewrite on send
 
-## 快速开始
+With `autoRewrite: true` (default) the host intercepts `agent/pre-step`
+waterfalls: every user-typed message (`role === 'user'`, `source.kind ===
+'user'`) whose text is plain prose — no code fence, no attachment placeholder,
+within `maxLength` — is rewritten in place before the model sees it, using the
+same local rule engine. Assistant/subagent messages and non-`enter` decisions
+pass through untouched; any engine error passes the message through unchanged.
+Texts that the composer pill already rewrote (released via the route above,
+whitespace-normalized match, 10-minute TTL, 8-entry cap) are consumed once and
+skipped, so a button output is never double-rewritten.
 
-1. **解压** [Windows x64 压缩包](https://github.com/wishlessable/xQcify-for-Codex/releases/latest/download/xQcify-Windows-x64.zip) 到固定目录，双击 `xQcify.exe`。
-2. **写下需求**，回到 Codex 桌面版，在输入框里写一段普通文本。
-3. **点 ⚡ xQcify**，在原输入框里预览结果。满意后自己发送。
+The release route is registered through `ctx.inject(['webServer'])` at
+`/plugins/xqcfify/release`: `GET` is a liveness probe, `PUT`/`POST` with a
+JSON `{text}` body records a release. Writes are guarded against cross-site
+requests (`sec-fetch-site`) and foreign origins; a duplicate registration on
+HMR re-entry is tolerated idempotently.
 
-| 想做什么 | 怎么操作 |
-| --- | --- |
-| 换个说法 | 再点一次按钮，程序会从原稿重新生成。手动编辑后以新文本为原稿 |
-| 用键盘改写 | 输入框内按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>。冲突时改用 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F9</kbd> |
-| 撤销改写 | 使用编辑器的 <kbd>Ctrl</kbd> + <kbd>Z</kbd> |
-| 退出 | 右键系统托盘中的 xQcify 图标 |
+Set `autoRewrite: false` in the plugin row's `config` to keep only the manual
+button and tool.
 
-> [!NOTE]
-> 适用于 64 位 Windows、.NET Framework 4.8 和 Windows 商店版 Codex。可执行文件未签名，也可自行编译。规则可能误解原意，发送前请检查内容。更长的提示词会增加发送后的输入用量。
+## Privacy & where your text lives
 
-## 使用与开发
+- The plugin makes **zero network calls** beyond one same-origin route
+  (`/plugins/xqcfify/release`, a relative URL on the local DSH web server), and
+  **never calls any model** — every rewrite is local string processing.
+- Your text lives only in memory, never on disk:
+  - the composer draft (browser) until you send it;
+  - the release registry (host RAM): whitespace-normalized copies of
+    button-rewritten drafts, capped at 8 entries with a 10-minute TTL, each
+    consumed once;
+  - the button's `original`/`previous` (client component refs) and the
+    engine's variant memory (last six outputs) — RAM only.
+- The runtime plugin writes no files and logs nothing (no logger calls, so
+  message content is never recorded). The only file writes are dev tools
+  (`extract.mjs`, `build-client.mjs`), which run at build time only.
+- The release route rejects cross-site writes (`sec-fetch-site`) and foreign
+  origins; `GET` is a liveness probe.
+- On send, the rewritten text travels through the harness's normal agent
+  pipeline — model routing is the harness's configuration, not something this
+  plugin controls or observes.
 
-<details>
-<summary><strong>隐私、输入限制与常见问题</strong></summary>
+## Install
 
-- **草稿存在哪里？** 最近的原稿和改写结果只保存在进程内存中，退出时清空。`%LOCALAPPDATA%\xQcify\tier.status` 记录最近运行状态和窗口位置等诊断信息。
-- **能改写代码吗？** 仅建议用于 6000 个 UTF-16 代码单元以内的普通文本。换行和制表符会转为空格。避免使用代码块、富文本或附件引用。
-- **按钮没出现？** 切回 Codex，放宽窗口并点击输入框。程序通过 Windows UI Automation 定位 ProseMirror 编辑器，使用独立悬浮窗口，不修改 Codex 安装文件。应用升级可能影响定位。
-- **快捷键被占用？** 悬停按钮查看当前快捷键。两个组合键都不可用时仍能点击按钮。
-- **提示检查草稿？** 程序核对窗口、焦点与草稿后，用 Ctrl+A 和 Unicode 键盘事件写回。先结束输入法组词，操作中请勿切换窗口。长文本写入时校验可能早于界面更新，请先查看最终草稿。
+Installed as a local bundle (`@local/xqcfify`) into the DSH profile; the patch
+inserts the `xqcfify` plugin row. Remove it with the plugin manager, or
+`plugin_manager` `remove_bundle`.
 
-</details>
+## License
 
-<details>
-<summary><strong>让按钮跟随 Codex 自动启动和关闭</strong></summary>
-
-在解压目录打开 PowerShell，执行 `.\follow.ps1`。脚本会在当前用户的启动文件夹创建 `xQcify Follow.lnk` 并启动监听程序。每 2 秒检测一次 Codex 主窗口，连续两次未找到就通知按钮程序退出。最小化保留。监听程序保持运行以便下次打开 Codex 时再次启动。
-
-停用时在同一目录执行 `.\follow.ps1 -Disable`，或在 Win+R 输入 `shell:startup`，删除 `xQcify Follow.lnk`。然后从托盘退出按钮程序即可卸载。
-
-</details>
-
-<details>
-<summary><strong>从源码构建、测试和排查问题</strong></summary>
-
-在单独的源码目录打开 PowerShell，依次运行 `.\build.ps1` 和 `.\test.ps1`。独立目录可以避免覆盖正在运行的程序。构建使用 .NET Framework 自带的编译器，不需要 NuGet、Python 或独立的 .NET SDK。
-
-`App.cs` 负责按钮和快捷键，`Follow.cs` 管理自动跟随。`FullRewrite.cs` 和 `Scenes.cs` 负责扩写。`VoiceData.cs` 随源码提供，只有重新导入语料时才需要本机的 xQc Vibe Coding Skill。
-
-运行 `Start-Process .\xQcify.exe -ArgumentList probe -Wait` 后查看 `probe.txt`，可检查工具栏位置和编辑器。快捷键探测应在退出原实例后运行，88 代表 X，120 代表 F9。此检测不写入输入框。
-
-</details>
-
----
-
-[MIT License](LICENSE) · 这是独立的社区趣味项目，未获 xQc 或 OpenAI 官方背书。示例为程序生成的风格化文本。
+MIT — see `LICENSE`. This is an independent, unofficial community port; no
+endorsement by xQc or OpenAI.
